@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>真假圖猜測測驗 — 分析報表</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card-2: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --good: #22c55e;
+    --bad: #ef4444;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 32px;
+    font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg); color: var(--text);
+  }
+  h1 { margin: 0 0 8px; font-size: 28px; }
+  .sub { color: var(--muted); margin-bottom: 24px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 32px; }
+  .kpi { background: var(--card); padding: 16px 20px; border-radius: 12px; border: 1px solid var(--card-2); }
+  .kpi .label { color: var(--muted); font-size: 13px; margin-bottom: 6px; }
+  .kpi .value { font-size: 28px; font-weight: 700; color: var(--accent); }
+  section { background: var(--card); border-radius: 14px; padding: 24px; margin-bottom: 24px; border: 1px solid var(--card-2); }
+  section h2 { margin: 0 0 4px; font-size: 20px; }
+  section .desc { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .chart-wrap { position: relative; height: 380px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--card-2); text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+  tr:hover td { background: rgba(56, 189, 248, 0.05); }
+  .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .pill.a { background: rgba(56, 189, 248, 0.2); color: #38bdf8; }
+  .pill.b { background: rgba(244, 114, 182, 0.2); color: #f472b6; }
+  .pill.free { background: rgba(245, 158, 11, 0.2); color: #f59e0b; }
+  .pill.unknown { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+  .scroll { max-height: 420px; overflow: auto; }
+  .rank-1 { color: #fbbf24; font-weight: 700; }
+  .rank-2 { color: #cbd5e1; font-weight: 700; }
+  .rank-3 { color: #d97706; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<h1>真假圖猜測測驗 — 分析報表</h1>
+<div class="sub">共 29 位填寫者、26 題（其中 Q23、Q24 為送分題）</div>
+
+<div class="grid">
+  <div class="kpi"><div class="label">總填寫人數</div><div class="value">29</div></div>
+  <div class="kpi"><div class="label">平均答對題數</div><div class="value">19.48 / 26</div></div>
+  <div class="kpi"><div class="label">平均答對率</div><div class="value">74.9%</div></div>
+  <div class="kpi"><div class="label">最高分</div><div class="value">25</div></div>
+  <div class="kpi"><div class="label">最低分</div><div class="value">11</div></div>
+</div>
+
+<section>
+  <h2>📊 每題答對率</h2>
+  <div class="desc">每題全班（排除送分題計算方式：送分題視為 100%）的答對率。越低代表題目越「騙人」。</div>
+  <div class="chart-wrap"><canvas id="qChart"></canvas></div>
+</section>
+
+<section class="two-col">
+  <div>
+    <h2>🏆 每人成績（由高到低）</h2>
+    <div class="desc">總分 26 題（含 Q23、Q24 送分）</div>
+    <div class="scroll">
+      <table id="scoreTable">
+        <thead><tr><th>排名</th><th>姓名</th><th>填寫者</th><th>負責題</th><th>答對</th><th>答對率</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+  <div>
+    <h2>🎯 出題者「騙術排名」</h2>
+    <div class="desc">自己出的題，全班（不含自己）答錯的比例。騙倒率越高，代表這題越成功愚弄大家。</div>
+    <div class="scroll">
+      <table id="trickTable">
+        <thead><tr><th>排名</th><th>題號</th><th>出題者姓名</th><th>正解</th><th>騙倒率</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>💡 辨識線索關鍵字統計</h2>
+  <div class="desc">填寫者在「原因」欄位提到哪類線索的次數（依子字串比對）。</div>
+  <div class="chart-wrap"><canvas id="kwChart"></canvas></div>
+</section>
+
+<section>
+  <h2>📋 答案卡（Q1–Q26）</h2>
+  <table id="keyTable">
+    <thead><tr><th>題號</th><th>出題者姓名</th><th>正解</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</section>
+
+<script>
+const qData = [{"題號": 1, "答對率(%)": 93.1, "正解": "B", "出題者姓名": "張哲語"}, {"題號": 2, "答對率(%)": 100.0, "正解": "B", "出題者姓名": "吳祈宣"}, {"題號": 3, "答對率(%)": 96.6, "正解": "B", "出題者姓名": "黃詠甯"}, {"題號": 4, "答對率(%)": 75.9, "正解": "B", "出題者姓名": "程紫茵"}, {"題號": 5, "答對率(%)": 86.2, "正解": "B", "出題者姓名": "賴宸安"}, {"題號": 6, "答對率(%)": 86.2, "正解": "B", "出題者姓名": "李耘瑍"}, {"題號": 7, "答對率(%)": 37.9, "正解": "A", "出題者姓名": "陳郁筌"}, {"題號": 8, "答對率(%)": 69.0, "正解": "B", "出題者姓名": "林宥鈊"}, {"題號": 9, "答對率(%)": 62.1, "正解": "B", "出題者姓名": "俞鴻彥"}, {"題號": 10, "答對率(%)": 69.0, "正解": "B", "出題者姓名": "林至誼"}, {"題號": 11, "答對率(%)": 55.2, "正解": "B", "出題者姓名": "蔡行一"}, {"題號": 12, "答對率(%)": 58.6, "正解": "B", "出題者姓名": "程澈"}, {"題號": 13, "答對率(%)": 65.5, "正解": "B", "出題者姓名": "姜宜辰"}, {"題號": 14, "答對率(%)": 86.2, "正解": "A", "出題者姓名": "吳晨暄"}, {"題號": 15, "答對率(%)": 79.3, "正解": "A", "出題者姓名": "蔡忠諺"}, {"題號": 16, "答對率(%)": 69.0, "正解": "A", "出題者姓名": "賴雋曄"}, {"題號": 17, "答對率(%)": 79.3, "正解": "B", "出題者姓名": "朱恩圻"}, {"題號": 18, "答對率(%)": 51.7, "正解": "B", "出題者姓名": "張允薰"}, {"題號": 19, "答對率(%)": 72.4, "正解": "B", "出題者姓名": "李羿愷"}, {"題號": 20, "答對率(%)": 55.2, "正解": "A", "出題者姓名": "劉恩裴"}, {"題號": 21, "答對率(%)": 93.1, "正解": "A", "出題者姓名": "蕭霆蕾"}, {"題號": 22, "答對率(%)": 79.3, "正解": "A", "出題者姓名": "湯鎧榳"}, {"題號": 23, "答對率(%)": 100.0, "正解": "送分", "出題者姓名": "陳星潔"}, {"題號": 24, "答對率(%)": 100.0, "正解": "送分", "出題者姓名": "翁霈恩"}, {"題號": 25, "答對率(%)": 55.2, "正解": "B", "出題者姓名": "盧應心"}, {"題號": 26, "答對率(%)": 72.4, "正解": "A", "出題者姓名": "曹凱棻"}];
+const scoreData = [{"填寫者": "回覆#06", "姓名": "劉恩裴", "答對題數": 25, "答對率(%)": 96.2, "負責題號": 20}, {"填寫者": "回覆#15", "姓名": "", "答對題數": 24, "答對率(%)": 92.3, "負責題號": "無"}, {"填寫者": "回覆#25", "姓名": "曹凱棻", "答對題數": 23, "答對率(%)": 88.5, "負責題號": 26}, {"填寫者": "回覆#19", "姓名": "朱恩圻", "答對題數": 23, "答對率(%)": 88.5, "負責題號": 17}, {"填寫者": "回覆#10", "姓名": "程紫茵", "答對題數": 23, "答對率(%)": 88.5, "負責題號": 4}, {"填寫者": "回覆#29", "姓名": "", "答對題數": 22, "答對率(%)": 84.6, "負責題號": "無"}, {"填寫者": "回覆#04", "姓名": "蕭霆蕾", "答對題數": 22, "答對率(%)": 84.6, "負責題號": 21}, {"填寫者": "回覆#03", "姓名": "李羿愷", "答對題數": 22, "答對率(%)": 84.6, "負責題號": 19}, {"填寫者": "回覆#27", "姓名": "賴雋曄", "答對題數": 21, "答對率(%)": 80.8, "負責題號": 16}, {"填寫者": "回覆#24", "姓名": "吳祈宣", "答對題數": 21, "答對率(%)": 80.8, "負責題號": 2}, {"填寫者": "回覆#23", "姓名": "張哲語", "答對題數": 21, "答對率(%)": 80.8, "負責題號": 1}, {"填寫者": "回覆#16", "姓名": "林宥鈊", "答對題數": 21, "答對率(%)": 80.8, "負責題號": 8}, {"填寫者": "回覆#17", "姓名": "蔡行一", "答對題數": 21, "答對率(%)": 80.8, "負責題號": 11}, {"填寫者": "回覆#14", "姓名": "姜宜辰", "答對題數": 20, "答對率(%)": 76.9, "負責題號": 13}, {"填寫者": "回覆#07", "姓名": "盧應心", "答對題數": 19, "答對率(%)": 73.1, "負責題號": 25}, {"填寫者": "回覆#22", "姓名": "吳晨暄", "答對題數": 19, "答對率(%)": 73.1, "負責題號": 14}, {"填寫者": "回覆#20", "姓名": "林至誼", "答對題數": 19, "答對率(%)": 73.1, "負責題號": 10}, {"填寫者": "回覆#01", "姓名": "程澈", "答對題數": 19, "答對率(%)": 73.1, "負責題號": 12}, {"填寫者": "回覆#05", "姓名": "湯鎧榳", "答對題數": 19, "答對率(%)": 73.1, "負責題號": 22}, {"填寫者": "回覆#08", "姓名": "賴宸安", "答對題數": 18, "答對率(%)": 69.2, "負責題號": 5}, {"填寫者": "回覆#12", "姓名": "俞鴻彥", "答對題數": 18, "答對率(%)": 69.2, "負責題號": 9}, {"填寫者": "回覆#28", "姓名": "蔡忠諺", "答對題數": 18, "答對率(%)": 69.2, "負責題號": 15}, {"填寫者": "回覆#11", "姓名": "李耘瑍", "答對題數": 17, "答對率(%)": 65.4, "負責題號": 6}, {"填寫者": "回覆#18", "姓名": "張允薰", "答對題數": 17, "答對率(%)": 65.4, "負責題號": 18}, {"填寫者": "回覆#02", "姓名": "", "答對題數": 16, "答對率(%)": 61.5, "負責題號": "無"}, {"填寫者": "回覆#21", "姓名": "", "答對題數": 16, "答對率(%)": 61.5, "負責題號": "無"}, {"填寫者": "回覆#13", "姓名": "黃詠甯", "答對題數": 16, "答對率(%)": 61.5, "負責題號": 3}, {"填寫者": "回覆#09", "姓名": "陳郁筌", "答對題數": 14, "答對率(%)": 53.8, "負責題號": 7}, {"填寫者": "回覆#26", "姓名": "", "答對題數": 11, "答對率(%)": 42.3, "負責題號": "無"}];
+const trickData = [{"題號": 7, "出題者": "回覆#09", "出題者姓名": "陳郁筌", "騙倒率(%)": 64.3, "正解": "A"}, {"題號": 18, "出題者": "回覆#18", "出題者姓名": "張允薰", "騙倒率(%)": 50.0, "正解": "B"}, {"題號": 25, "出題者": "回覆#07", "出題者姓名": "盧應心", "騙倒率(%)": 46.4, "正解": "B"}, {"題號": 20, "出題者": "回覆#06", "出題者姓名": "劉恩裴", "騙倒率(%)": 46.4, "正解": "A"}, {"題號": 11, "出題者": "回覆#17", "出題者姓名": "蔡行一", "騙倒率(%)": 46.4, "正解": "B"}, {"題號": 12, "出題者": "回覆#01", "出題者姓名": "程澈", "騙倒率(%)": 42.9, "正解": "B"}, {"題號": 9, "出題者": "回覆#12", "出題者姓名": "俞鴻彥", "騙倒率(%)": 39.3, "正解": "B"}, {"題號": 13, "出題者": "回覆#14", "出題者姓名": "姜宜辰", "騙倒率(%)": 35.7, "正解": "B"}, {"題號": 16, "出題者": "回覆#27", "出題者姓名": "賴雋曄", "騙倒率(%)": 32.1, "正解": "A"}, {"題號": 8, "出題者": "回覆#16", "出題者姓名": "林宥鈊", "騙倒率(%)": 32.1, "正解": "B"}, {"題號": 10, "出題者": "回覆#20", "出題者姓名": "林至誼", "騙倒率(%)": 32.1, "正解": "B"}, {"題號": 19, "出題者": "回覆#03", "出題者姓名": "李羿愷", "騙倒率(%)": 28.6, "正解": "B"}, {"題號": 26, "出題者": "回覆#25", "出題者姓名": "曹凱棻", "騙倒率(%)": 28.6, "正解": "A"}, {"題號": 4, "出題者": "回覆#10", "出題者姓名": "程紫茵", "騙倒率(%)": 25.0, "正解": "B"}, {"題號": 22, "出題者": "回覆#05", "出題者姓名": "湯鎧榳", "騙倒率(%)": 21.4, "正解": "A"}, {"題號": 15, "出題者": "回覆#28", "出題者姓名": "蔡忠諺", "騙倒率(%)": 21.4, "正解": "A"}, {"題號": 17, "出題者": "回覆#19", "出題者姓名": "朱恩圻", "騙倒率(%)": 21.4, "正解": "B"}, {"題號": 14, "出題者": "回覆#22", "出題者姓名": "吳晨暄", "騙倒率(%)": 14.3, "正解": "A"}, {"題號": 6, "出題者": "回覆#11", "出題者姓名": "李耘瑍", "騙倒率(%)": 14.3, "正解": "B"}, {"題號": 5, "出題者": "回覆#08", "出題者姓名": "賴宸安", "騙倒率(%)": 14.3, "正解": "B"}, {"題號": 21, "出題者": "回覆#04", "出題者姓名": "蕭霆蕾", "騙倒率(%)": 7.1, "正解": "A"}, {"題號": 1, "出題者": "回覆#23", "出題者姓名": "張哲語", "騙倒率(%)": 7.1, "正解": "B"}, {"題號": 3, "出題者": "回覆#13", "出題者姓名": "黃詠甯", "騙倒率(%)": 3.6, "正解": "B"}, {"題號": 2, "出題者": "回覆#24", "出題者姓名": "吳祈宣", "騙倒率(%)": 0.0, "正解": "B"}, {"題號": 23, "出題者": "（無人認領）", "出題者姓名": "陳星潔", "騙倒率(%)": 0.0, "正解": "送分"}, {"題號": 24, "出題者": "（無人認領）", "出題者姓名": "翁霈恩", "騙倒率(%)": 0.0, "正解": "送分"}];
+const kwData = [{"關鍵字類別": "特定物件細節", "出現次數": 22, "包含詞": "袖子、籃球、飯糰、海苔、飛機、logo、車牌、薯條、水壺、花椰菜、愛心、滑鼠、娃娃、衣服"}, {"關鍵字類別": "直覺/看起來假", "出現次數": 18, "包含詞": "直覺、假、不真實、不自然、不像"}, {"關鍵字類別": "太清楚/畫質", "出現次數": 15, "包含詞": "太清楚、清晰、畫質、太光滑、光滑、太乾淨、完美"}, {"關鍵字類別": "比例/形狀怪異", "出現次數": 13, "包含詞": "比例、形狀、三角形、對稱、對秤、怪、奇怪"}, {"關鍵字類別": "提示詞", "出現次數": 11, "包含詞": "提示詞、指示、prompt"}, {"關鍵字類別": "影子/光線", "出現次數": 5, "包含詞": "影子、光、陰影"}, {"關鍵字類別": "浮水印", "出現次數": 4, "包含詞": "浮水印、watermark、Gemini、genimi、圖示"}, {"關鍵字類別": "文字/字體怪異", "出現次數": 4, "包含詞": "字、英文、亂碼、字體、文字"}, {"關鍵字類別": "顏色不對", "出現次數": 4, "包含詞": "顏色、色調"}];
+const keyList = [{"題號": 1, "正解": "B", "出題者姓名": "張哲語"}, {"題號": 2, "正解": "B", "出題者姓名": "吳祈宣"}, {"題號": 3, "正解": "B", "出題者姓名": "黃詠甯"}, {"題號": 4, "正解": "B", "出題者姓名": "程紫茵"}, {"題號": 5, "正解": "B", "出題者姓名": "賴宸安"}, {"題號": 6, "正解": "B", "出題者姓名": "李耘瑍"}, {"題號": 7, "正解": "A", "出題者姓名": "陳郁筌"}, {"題號": 8, "正解": "B", "出題者姓名": "林宥鈊"}, {"題號": 9, "正解": "B", "出題者姓名": "俞鴻彥"}, {"題號": 10, "正解": "B", "出題者姓名": "林至誼"}, {"題號": 11, "正解": "B", "出題者姓名": "蔡行一"}, {"題號": 12, "正解": "B", "出題者姓名": "程澈"}, {"題號": 13, "正解": "B", "出題者姓名": "姜宜辰"}, {"題號": 14, "正解": "A", "出題者姓名": "吳晨暄"}, {"題號": 15, "正解": "A", "出題者姓名": "蔡忠諺"}, {"題號": 16, "正解": "A", "出題者姓名": "賴雋曄"}, {"題號": 17, "正解": "B", "出題者姓名": "朱恩圻"}, {"題號": 18, "正解": "B", "出題者姓名": "張允薰"}, {"題號": 19, "正解": "B", "出題者姓名": "李羿愷"}, {"題號": 20, "正解": "A", "出題者姓名": "劉恩裴"}, {"題號": 21, "正解": "A", "出題者姓名": "蕭霆蕾"}, {"題號": 22, "正解": "A", "出題者姓名": "湯鎧榳"}, {"題號": 23, "正解": "送分", "出題者姓名": "陳星潔"}, {"題號": 24, "正解": "送分", "出題者姓名": "翁霈恩"}, {"題號": 25, "正解": "B", "出題者姓名": "盧應心"}, {"題號": 26, "正解": "A", "出題者姓名": "曹凱棻"}];
+
+// ── 每題答對率圖 ──
+const qCtx = document.getElementById('qChart');
+new Chart(qCtx, {
+  type: 'bar',
+  data: {
+    labels: qData.map(d => 'Q' + d['題號']),
+    datasets: [{
+      label: '答對率 (%)',
+      data: qData.map(d => d['答對率(%)']),
+      backgroundColor: qData.map(d => {
+        if (d['正解'] === '送分') return 'rgba(245,158,11,.7)';
+        const v = d['答對率(%)'];
+        if (v >= 80) return 'rgba(34,197,94,.7)';
+        if (v >= 50) return 'rgba(56,189,248,.7)';
+        return 'rgba(239,68,68,.7)';
+      }),
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: {
+        afterLabel: (ctx) => {
+          const d = qData[ctx.dataIndex];
+          const lines = ['正解：' + d['正解']];
+          if (d['出題者姓名']) lines.push('出題者：' + d['出題者姓名']);
+          return lines;
+        }
+      }}
+    },
+    scales: {
+      y: { beginAtZero: true, max: 100, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,.1)' } },
+      x: { ticks: { color: '#94a3b8' }, grid: { display: false } }
+    }
+  }
+});
+
+// ── 每人成績表 ──
+const scoreTbody = document.querySelector('#scoreTable tbody');
+scoreData.forEach((d, i) => {
+  const rankClass = i < 3 ? `rank-${i+1}` : '';
+  const name = d['姓名'] || '<span style="color:var(--muted)">—</span>';
+  scoreTbody.insertAdjacentHTML('beforeend', `
+    <tr>
+      <td class="${rankClass}">${i+1}</td>
+      <td><b>${name}</b></td>
+      <td style="color:var(--muted);font-size:12px">${d['填寫者']}</td>
+      <td>${d['負責題號']}</td>
+      <td>${d['答對題數']}</td>
+      <td>${d['答對率(%)']}%</td>
+    </tr>`);
+});
+
+// ── 騙術排名表 ──
+const trickTbody = document.querySelector('#trickTable tbody');
+trickData.forEach((d, i) => {
+  const rankClass = i < 3 ? `rank-${i+1}` : '';
+  const pillClass = d['正解'] === 'A' ? 'a' : (d['正解'] === 'B' ? 'b' : (d['正解'] === '送分' ? 'free' : 'unknown'));
+  const name = d['出題者姓名'] || '<span style="color:var(--muted)">（無人認領）</span>';
+  trickTbody.insertAdjacentHTML('beforeend', `
+    <tr>
+      <td class="${rankClass}">${i+1}</td>
+      <td>Q${d['題號']}</td>
+      <td><b>${name}</b></td>
+      <td><span class="pill ${pillClass}">${d['正解']}</span></td>
+      <td>${d['騙倒率(%)']}%</td>
+    </tr>`);
+});
+
+// ── 關鍵字圖 ──
+const kwCtx = document.getElementById('kwChart');
+new Chart(kwCtx, {
+  type: 'bar',
+  data: {
+    labels: kwData.map(d => d['關鍵字類別']),
+    datasets: [{
+      label: '出現次數',
+      data: kwData.map(d => d['出現次數']),
+      backgroundColor: 'rgba(56,189,248,.7)',
+      borderRadius: 6,
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+    plugins: { legend: { display: false }, tooltip: { callbacks: {
+      afterLabel: (ctx) => '包含詞：' + kwData[ctx.dataIndex]['包含詞']
+    }}},
+    scales: {
+      x: { beginAtZero: true, ticks: { color: '#94a3b8' }, grid: { color: 'rgba(148,163,184,.1)' } },
+      y: { ticks: { color: '#94a3b8' }, grid: { display: false } }
+    }
+  }
+});
+
+// ── 答案卡 ──
+const keyTbody = document.querySelector('#keyTable tbody');
+keyList.forEach(d => {
+  const v = d['正解'];
+  const cls = v === 'A' ? 'a' : (v === 'B' ? 'b' : (v === '送分' ? 'free' : 'unknown'));
+  const name = d['出題者姓名'] || '<span style="color:var(--muted)">—</span>';
+  keyTbody.insertAdjacentHTML('beforeend', `
+    <tr><td>Q${d['題號']}</td><td>${name}</td><td><span class="pill ${cls}">${v}</span></td></tr>`);
+});
+</script>
+</body>
+</html>
